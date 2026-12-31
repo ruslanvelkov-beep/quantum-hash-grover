@@ -1,0 +1,7 @@
+amazon-braket-sdk>=1.98          # circuits, local simulators, AWS devices (pulls in boto3)
+qiskit>=2.2,<2.3                 # rewrites circuits into native gates; draws circuit diagrams
+matplotlib>=3.9                  # figures and run_cloud.py plot
+pylatexenc>=2.10                 # needed by Qiskit's circuit drawer
+qiskit-qasm3-import>=0.6         # only for the older diagram.py
+# Qiskit 2.2 is the last release that supports Python 3.9 (this project's qenv).
+# Optional: qiskit-aer, for noisy simulation of more than ~12 qubits on a laptop (not used yet).

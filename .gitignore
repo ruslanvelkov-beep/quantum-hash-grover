@@ -1,0 +1,4 @@
+qenv/
+__pycache__/
+*.pyc
+.idea/

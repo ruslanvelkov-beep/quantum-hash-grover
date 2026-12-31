@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inverting a toy hash with Grover's algorithm: from laptop to a real quantum computer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --ink: #191919; --muted: #5f6368; --line: #e6e6e6; --soft: #f6f7f9;
+    --blue: #257de0; --blue-bg: #eaf3fd; --orange: #f47230; --orange-bg: #fef0e9;
+    --yellow-bg: #fdf6e3; --gray-bg: #f2f2f2; --code-bg: #f4f5f7;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #000000;
+    --ink: #efefef; --muted: #9c9c9c; --line: #262626; --soft: #111111;
+    --blue: #338ced; --blue-bg: #0b1a2b; --orange: #e76624; --orange-bg: #22110a;
+    --yellow-bg: #1f1a08; --gray-bg: #141414; --code-bg: #121212;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2.05rem; line-height: 1.25; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .subtitle { color: var(--muted); margin: 0 0 32px; }
+  h2 { font-size: 1.45rem; margin: 56px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.1rem; margin: 28px 0 8px; }
+  p, ul, ol { margin: 0 0 14px; }
+  li { margin: 4px 0; }
+  a { color: var(--blue); }
+  code { font: 0.88em/1.4 "SF Mono", Menlo, Consolas, monospace; background: var(--code-bg);
+         padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto;
+        margin: 0 0 18px; }
+  pre code { background: none; padding: 0; font-size: 0.86rem; line-height: 1.55; }
+  .callout { display: flex; gap: 12px; border-radius: 8px; padding: 14px 16px; margin: 18px 0; }
+  .callout .icon { font-size: 1.2rem; line-height: 1.4; }
+  .callout > div > :last-child { margin-bottom: 0; }
+  .callout.blue { background: var(--blue-bg); }
+  .callout.yellow { background: var(--yellow-bg); }
+  .callout.gray { background: var(--gray-bg); }
+  figure { margin: 22px 0 26px; }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line);
+               border-radius: 6px; cursor: zoom-in; background: var(--bg); }
+  figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 8px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
+  .table-wrap { overflow-x: auto; margin: 0 0 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { border-bottom: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.hl td { background: var(--orange-bg); }
+  td.strat { min-width: 190px; }
+  .note { color: var(--muted); font-size: 0.88rem; margin-top: -8px; }
+  nav.toc { background: var(--soft); border-radius: 8px; padding: 14px 20px; margin: 24px 0 8px; }
+  nav.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 32px; }
+  @media (max-width: 680px) { nav.toc ol { columns: 1; } }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--blue); }
+  .formula { background: var(--soft); border-left: 3px solid var(--blue); padding: 10px 14px;
+             margin: 0 0 16px; font: 0.92rem/1.6 "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; }
+  .new { display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em;
+         color: #fff; background: var(--orange); border-radius: 4px; padding: 1px 6px;
+         vertical-align: middle; margin-left: 6px; }
+  #lightbox { position: fixed; inset: 0; background: rgba(20, 20, 20, 0.88); display: none;
+              align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; padding: 24px; }
+  #lightbox.open { display: flex; }
+  #lightbox img { max-width: 100%; max-height: 100%; background: var(--bg); border-radius: 6px; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; }
+  @media print { figure img { cursor: default; } #lightbox { display: none !important; } h2 { break-before: auto; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Inverting a toy hash with Grover's algorithm</h1>
+<p class="subtitle">From a laptop simulation to a real quantum computer, using Amazon Braket.</p>
+
+<div class="callout blue"><span class="icon">🧭</span><div>
+<p><b>Where this stands (7 Dec 2026).</b> A 4-bit toy hash is inverted with Grover's search. It runs on a laptop with Amazon's open-source Braket simulator and finds the right input 96% of the time. A noisy simulation, also on the laptop, shows what real hardware will do to it. Nothing has run on AWS yet: the remaining steps are an AWS noisy run (cents) and a real device run (about USD 5 to 15 for 10,000 shots). Section 10 looks at whether an 8-bit version is possible, and section 9 is left open for the real result.</p>
+</div></div>
+
+<nav class="toc"><ol>
+  <li><a href="#hash">The hash</a></li>
+  <li><a href="#grover">Grover's algorithm in plain words</a></li>
+  <li><a href="#circuit">The circuit, stage by stage</a></li>
+  <li><a href="#laptop">Running it on a laptop</a></li>
+  <li><a href="#result">What a result looks like</a></li>
+  <li><a href="#noise">Adding noise</a></li>
+  <li><a href="#simulators">Local or AWS: which simulator, and why</a></li>
+  <li><a href="#aws">Next step: the same run on AWS</a></li>
+  <li><a href="#qpu">Running on a real quantum computer</a></li>
+  <li><a href="#scaling">Scaling up: what about an 8-bit hash?</a></li>
+  <li><a href="#ideas">Ideas for going further</a></li>
+  <li><a href="#files">Files</a></li>
+</ol></nav>
+
+<!-- ======================================================================= -->
+<h2 id="hash">1. The hash</h2>
+<p>A hash turns an input into a scrambled output that is easy to compute forwards and hard to undo. Ours is deliberately tiny: 4 bits in, 4 bits out, so there are only 16 possible inputs.</p>
+<p>Each output bit mixes its neighbours with XOR (⊕) and AND (·), then a fixed constant is XORed in:</p>
+<div class="formula">h_i = x_i ⊕ x_(i+1) ⊕ ( x_(i+2) · x_(i+3) )      indices wrap around (mod 4)
+H(x) = h ⊕ 1010</div>
+<p>The AND is what makes it hash-like. With XOR alone the function would be linear and could be undone with school algebra. The same XOR-plus-AND recipe is the non-linear step (called χ) inside SHA-3.</p>
+<figure><img src="figures/01_hash_map.png" alt="Map of all 16 inputs to their hash outputs">
+<figcaption>Every input and where the hash sends it. Several inputs can land on the same output (collisions), and six outputs are never produced.</figcaption></figure>
+<p><b>The task:</b> we are given the output 6 and must find the input. The answer is 8 (binary 1000), and it is the only one. A classical search tries inputs one by one, about 8 tries on average. Grover needs about √16 = 4 “looks”, in practice 3.</p>
+
+<!-- ======================================================================= -->
+<h2 id="grover">2. Grover's algorithm in plain words</h2>
+<ol>
+  <li><b>Superpose.</b> Put the four input qubits into an equal mix of all 16 inputs at once.</li>
+  <li><b>Oracle.</b> Compute the hash of all of them simultaneously and flip the sign of the one branch whose hash equals 6. Nothing visible changes yet: every input is still equally likely.</li>
+  <li><b>Diffusion.</b> A fixed sequence of gates that turns that hidden sign flip into a visible difference: the marked input becomes more likely, all others less.</li>
+  <li><b>Repeat</b> steps 2 and 3 about π/4 · √16 ≈ 3 times, then <b>measure</b>.</li>
+</ol>
+<figure><img src="figures/02_algorithm_overview.png" alt="Block diagram of the algorithm">
+<figcaption>The whole algorithm as blocks. Three groups of wires: the input x (the answer is read from here), a scratch register h that briefly holds the hash, and one helper qubit.</figcaption></figure>
+<figure><img src="figures/04_amplification.png" alt="Probability of each input after 0 to 5 iterations">
+<figcaption>Probability of each input after 0 to 5 iterations (exact, no noise). It peaks at 3 iterations and then falls again: Grover is a rotation, and running it too long overshoots.</figcaption></figure>
+
+<!-- ======================================================================= -->
+<h2 id="circuit">3. The circuit, stage by stage</h2>
+<p>How to read these diagrams: each horizontal line is one qubit and time runs left to right. A dot joined to a ⊕ means “flip the ⊕ qubit if the dotted qubit is 1” (CNOT). Two dots and a ⊕ need both dotted qubits to be 1 (Toffoli); this is how AND is computed. A box is a gate on a single qubit: <b>H</b> creates or undoes an equal mix of 0 and 1, <b>X</b> flips 0 and 1.</p>
+<figure><img src="figures/03_circuit_full.png" alt="One complete Grover iteration">
+<figcaption>One complete Grover iteration, 9 qubits. Click any image to enlarge. The four stages below zoom into it.</figcaption></figure>
+<div class="cols">
+  <figure><img src="figures/03_circuit_prep.png" alt="Stage 0, preparation">
+  <figcaption>Stage 0, preparation. H on each input qubit creates all 16 inputs at once. The helper qubit is set to a state called |−⟩, which converts a flip into a sign change.</figcaption></figure>
+  <figure><img src="figures/03_circuit_mark.png" alt="Stage 2, mark">
+  <figcaption>Stage 2, mark. The tall gate fires only when all four h wires are 1. The X gates around it flip the two bits that should be 0, so it fires exactly when h = 0110 = 6.</figcaption></figure>
+</div>
+<figure><img src="figures/03_circuit_compute.png" alt="Stage 1, compute the hash">
+<figcaption>Stage 1, compute the hash. One group of three gates per output bit: two CNOTs for the XORs and one Toffoli for the AND. The two X gates at the end add the constant 1010.</figcaption></figure>
+<p><b>Stage 3, uncompute</b>, is stage 1 applied a second time. It returns the h wires to 0000. This matters: if the scratch register kept the hash, it would stay linked to the input and the next stage would not work.</p>
+<figure><img src="figures/03_circuit_diffusion.png" alt="Stage 4, diffusion">
+<figcaption>Stage 4, diffusion. It touches only the input qubits and is the same for every search problem. It reflects all probabilities about their average, which raises the marked input.</figcaption></figure>
+
+<!-- ======================================================================= -->
+<h2 id="laptop">4. Running it on a laptop</h2>
+<p><b>Library:</b> the Amazon Braket SDK (<code>amazon-braket-sdk</code>) with its bundled local simulator (<code>amazon-braket-default-simulator</code>). Both are open source under Apache 2.0 and need no AWS account. The simulator simply tracks all 2⁹ = 512 amplitudes of the 9 qubits exactly; a run takes under a second.</p>
+<pre><code>./qenv/bin/python grover_hash4.py            # the original demo: 96.6% on the right answer
+./qenv/bin/python run_cloud.py local --iters 3
+./qenv/bin/python make_figures.py            # regenerates every picture on this page</code></pre>
+
+<!-- ======================================================================= -->
+<h2 id="result">5. What a result looks like</h2>
+<p>A quantum computer does not return “the answer”. Each run (a <b>shot</b>) returns one 4-bit string, and the same circuit is repeated thousands of times. The result is a <b>histogram</b>: how often each of the 16 inputs was seen. Success means one bar stands clearly above the others. Because the hash is cheap to compute forwards, the tallest bar can be checked instantly: H(8) = 6.</p>
+<figure><img src="figures/07_shots.png" alt="Histograms at 100, 1,000 and 10,000 shots">
+<figcaption>The same noisy experiment with 100, 1,000 and 10,000 shots. More shots do not make the hardware better; they only make the measurement of its quality sharper.</figcaption></figure>
+<p>The uncertainty shrinks with the square root of the shot count: roughly ±10 points at 100 shots, ±3 at 1,000, ±1 at 10,000. That is why 10,000 shots are worth a few dollars: even a weak signal, say 9% against the 6.25% of pure guessing, becomes unmistakable.</p>
+
+<!-- ======================================================================= -->
+<h2 id="noise">6. Adding noise: what real hardware will do</h2>
+<p>Two things separate the neat diagram from a real device.</p>
+<p><b>Real devices only have 1-qubit and 2-qubit gates.</b> Every Toffoli and every tall multi-controlled gate must be rewritten into those. The diagram shows about 50 gates per iteration; after rewriting there are 104 two-qubit gates per iteration.</p>
+<p><b>Every gate fails occasionally.</b> Two-qubit gates on today's machines fail roughly 0.3% to 1% of the time. With hundreds of them in a row, errors pile up.</p>
+<div class="table-wrap"><table>
+<tr><th>Circuit</th><th class="num">Iterations</th><th class="num">Two-qubit gates</th><th class="num">Ideal</th><th class="num">“Trapped-ion class” (0.4% error)</th><th class="num">“Superconducting class” (1% error)</th></tr>
+<tr><td>9 qubits (original)</td><td class="num">1</td><td class="num">104</td><td class="num">47.3%</td><td class="num">33.0%</td><td class="num">19.5%</td></tr>
+<tr><td>9 qubits (original)</td><td class="num">2</td><td class="num">208</td><td class="num">90.8%</td><td class="num">44.5%</td><td class="num">17.3%</td></tr>
+<tr><td>9 qubits (original)</td><td class="num">3</td><td class="num">312</td><td class="num">96.1%</td><td class="num">36.1%</td><td class="num">11.8%</td></tr>
+<tr><td>8 qubits (no helper)</td><td class="num">1</td><td class="num">92</td><td class="num">47.3%</td><td class="num">34.4%</td><td class="num">21.4%</td></tr>
+<tr><td>8 qubits (no helper)</td><td class="num">2</td><td class="num">184</td><td class="num">90.8%</td><td class="num">48.7%</td><td class="num">20.7%</td></tr>
+<tr><td>8 qubits (no helper)</td><td class="num">3</td><td class="num">276</td><td class="num">96.1%</td><td class="num">41.1%</td><td class="num">14.5%</td></tr>
+</table></div>
+<p class="note">Probability of measuring the correct input. Random guessing gives 6.25%.</p>
+<figure><img src="figures/05_ideal_vs_noisy.png" alt="Distributions at three noise levels">
+<figcaption>The measured distribution for 1, 2 and 3 iterations at three hardware quality levels. Noise drains the tall bar into all the others.</figcaption></figure>
+<figure><img src="figures/06_success_vs_noise.png" alt="Success probability against gate error">
+<figcaption>Success probability against gate error. The lines cross: on good hardware 3 iterations win, on realistic hardware 1 or 2 are better.</figcaption></figure>
+<div class="callout yellow"><span class="icon">💡</span><div>
+<p><b>The main finding so far.</b> The textbook-optimal 3 iterations are the wrong choice for today's hardware. Each extra iteration adds about 100 two-qubit gates, and beyond a point the added errors cost more than the added amplification. On a real device, run 1 and 2 iterations.</p>
+</div></div>
+<p><b>How the noise is modelled.</b> After each 1-qubit gate the qubit is scrambled with a small probability, after each 2-qubit gate both qubits are, and each readout is flipped with a small probability (the “depolarizing” and “bit-flip” channels). The two presets are round illustrative numbers, not any vendor's specification. The model assumes every qubit can interact directly with every other and ignores qubits decaying while they wait, so <b>a real superconducting chip will do somewhat worse than these figures</b>.</p>
+
+<!-- ======================================================================= -->
+<h2 id="simulators">7. Local or AWS: which simulator, and why <span class="new">UPDATED</span></h2>
+<p>The key fact: <b>noisy simulation does not require AWS.</b> The open-source local simulator includes a density-matrix backend with the same list of noise channels as Amazon's managed one.</p>
+<div class="table-wrap"><table>
+<tr><th>Simulator</th><th>Where it runs</th><th>Noise</th><th class="num">Qubit limit</th><th>Open source</th><th>Price</th></tr>
+<tr><td><code>LocalSimulator("braket_sv")</code></td><td>Laptop</td><td>No</td><td class="num">about 25</td><td>Yes, Apache 2.0</td><td>Free</td></tr>
+<tr><td><code>LocalSimulator("braket_dm")</code></td><td>Laptop</td><td>Yes</td><td class="num">about 12</td><td>Yes, Apache 2.0</td><td>Free</td></tr>
+<tr><td>SV1</td><td>AWS only</td><td>No</td><td class="num">34</td><td>No</td><td>USD 0.075 per minute</td></tr>
+<tr><td>DM1</td><td>AWS only</td><td>Yes</td><td class="num">17</td><td>No</td><td>USD 0.075 per minute</td></tr>
+<tr><td>Device emulator (<code>AwsDevice.emulator()</code>)</td><td>Laptop, built from a real device's calibration data</td><td>Yes</td><td class="num">about 12</td><td>Yes (part of the SDK)</td><td>Free</td></tr>
+</table></div>
+
+<h3>What actually differs between local and AWS</h3>
+<div class="table-wrap"><table>
+<tr><th></th><th>Local (<code>braket_sv</code> / <code>braket_dm</code>)</th><th>AWS (SV1 / DM1)</th></tr>
+<tr><td>Physics and noise channels</td><td colspan="2">Identical. The same circuit with the same noise instructions gives the same distribution, up to sampling error.</td></tr>
+<tr><td>Size limit</td><td>about 25 qubits ideal, about 12 noisy</td><td>34 ideal, 17 noisy</td></tr>
+<tr><td>Cost</td><td>Free</td><td>USD 0.075 per minute, billed per millisecond with a 3-second minimum. 1 free hour per month for the first 12 months.</td></tr>
+<tr><td>Workflow</td><td>Instant, in-process</td><td>The same as real hardware: credentials, regions, S3 bucket, task IDs, asynchronous results</td></tr>
+<tr><td>Knows a real device's noise?</td><td colspan="2">No, neither does. Both apply the noise model you write. Only the device emulator uses a real machine's calibration data.</td></tr>
+</table></div>
+
+<div class="callout yellow"><span class="icon">💡</span><div>
+<p><b>Recommendation.</b> For the 4-bit hash, <b>the laptop covers everything</b> and DM1 would only reproduce the local numbers. Run <b>one</b> cheap SV1 or DM1 task anyway, under a cent, purely to rehearse the AWS plumbing before paying for hardware: login, permissions, bucket and fetching results. DM1 becomes genuinely useful at <b>13 to 17 qubits</b>, which is exactly the 8-bit hash (section 10). A density matrix for 17 qubits has 2³⁴ ≈ 17 billion entries, about 275 GB of memory, far beyond a laptop.</p>
+</div></div>
+<ul>
+  <li><b>SV1 and DM1 cannot be downloaded.</b> They exist only as an AWS service. No source or installer is published.</li>
+  <li><b>Free alternative for 17 noisy qubits:</b> Qiskit Aer (<code>pip install qiskit-aer</code>) can simulate noise by averaging many randomly-disturbed state-vector runs (“trajectories”), which needs only 2¹⁷ numbers per run. Not tried here.</li>
+  <li>TN1, a third managed simulator, was removed from the documentation in June 2026. The older accelerated local simulator <code>amazon-braket-simulator-v2</code> is deprecated.</li>
+  <li><b>The device emulator is the best preview of a specific machine.</b> It needs SDK 1.101 or newer and an AWS login to download the calibration data. It also needs the circuit already written in that device's own gates. The project's environment has SDK 1.98 on Python 3.9, and current SDK releases need Python 3.11 or newer, so this step needs a fresh environment. Because it runs on the local density-matrix simulator, it stops at about 12 qubits: it can preview the 4-bit circuit but not the 8-bit one.</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="aws">8. Next step: the same run on AWS</h2>
+<h3>One-time setup</h3>
+<ol>
+  <li>Sign in to the AWS console and open Amazon Braket. Accept the terms for third-party devices (needed for hardware, not for simulators) and let it create its service role.</li>
+  <li>Give your user the <code>AmazonBraketFullAccess</code> policy.</li>
+  <li>Results are stored in S3. The bucket name must begin with <code>amazon-braket-</code>. The SDK creates a default one on first use.</li>
+  <li>Refresh local credentials (<code>aws login</code> or <code>aws configure</code>). The session on this machine had expired when this page was written.</li>
+  <li>Set a spending cap before touching hardware. Braket can reject tasks beyond a per-device budget:</li>
+</ol>
+<pre><code>aws --region us-west-1 braket create-spending-limit \
+    --device-arn arn:aws:braket:us-west-1::device/qpu/rigetti/Cepheus-1-108Q \
+    --spending-limit 20</code></pre>
+<h3>What changes in the code</h3>
+<p>One line. The device object is swapped and everything else stays.</p>
+<pre><code># local
+device = LocalSimulator("braket_dm")
+# AWS managed noisy simulator
+device = AwsDevice("arn:aws:braket:::device/quantum-simulator/amazon/dm1")
+
+task = device.run(circuit, shots=1000)
+counts = task.result().measurement_counts</code></pre>
+<p>Two details matter for the cloud. The circuit must be sent in the rewritten 1- and 2-qubit form, because the shortcut used locally for multi-controlled gates is not accepted by cloud devices. And the noise instructions are simply part of the circuit, so DM1 applies exactly the same model as the laptop.</p>
+<pre><code>./qenv/bin/python run_cloud.py sv1 --iters 2
+./qenv/bin/python run_cloud.py dm1 --iters 2 --noise "superconducting class"
+./qenv/bin/python run_cloud.py plot          # compares everything saved in results/</code></pre>
+<p><b>Expected outcome:</b> DM1 should reproduce the laptop's noisy numbers within sampling error (about ±3 points at 1,000 shots). If it does, the cloud pipeline works and the circuit is ready for hardware.</p>
+<div class="callout gray"><span class="icon">⚠️</span><div>
+<p>The AWS commands in <code>run_cloud.py</code> were written from the Braket documentation and have not been executed yet, because there was no active AWS session. The local and plotting paths are tested. An external code review (Codex) checked the cloud paths against the SDK: it confirmed the quantum logic, bit ordering and noise model are correct, and its operational fixes have been applied. All qubits are now measured on SV1/DM1 and hardware (the managed simulators require it), the paid task ID is journalled atomically before submission so a crash cannot lose it, saved runs are never silently overwritten, inputs are range-checked, and the printed cost is labelled an estimate.</p>
+</div></div>
+
+<!-- ======================================================================= -->
+<h2 id="qpu">9. Running on a real quantum computer</h2>
+<p><b>Prices</b> (AWS price list, checked 7 Dec 2026). Every task costs USD 0.30 plus a price per shot.</p>
+<div class="table-wrap"><table>
+<tr><th>Device</th><th>Technology</th><th>Region</th><th class="num">Per shot</th><th class="num">1,000 shots</th><th class="num">10,000 shots</th></tr>
+<tr class="hl"><td>Rigetti Cepheus-1-108Q</td><td>Superconducting, 108 qubits</td><td>us-west-1</td><td class="num">USD 0.000425</td><td class="num">USD 0.73</td><td class="num"><b>USD 4.55</b></td></tr>
+<tr><td>Rigetti Ankaa-3</td><td>Superconducting, 84 qubits</td><td>us-west-1</td><td class="num">USD 0.0009</td><td class="num">USD 1.20</td><td class="num">USD 9.30</td></tr>
+<tr><td>IQM Garnet</td><td>Superconducting, 20 qubits</td><td>eu-north-1</td><td class="num">USD 0.00145</td><td class="num">USD 1.75</td><td class="num">USD 14.80</td></tr>
+<tr><td>IQM Emerald</td><td>Superconducting, 54 qubits</td><td>eu-north-1</td><td class="num">USD 0.0016</td><td class="num">USD 1.90</td><td class="num">USD 16.30</td></tr>
+<tr><td>AQT IBEX-Q1</td><td>Trapped ions</td><td>eu-north-1</td><td class="num">USD 0.0235</td><td class="num">USD 23.80</td><td class="num">USD 236.50</td></tr>
+<tr><td>IonQ Forte</td><td>Trapped ions</td><td>us-east-1</td><td class="num">USD 0.08</td><td class="num">USD 80.30</td><td class="num">USD 800.30</td></tr>
+</table></div>
+<p>There is no free tier for hardware. Ankaa-3 is missing from AWS's current pricing page and may be on its way out. Live status and opening hours of each device are only visible in the console or through the SDK and were not checked.</p>
+<h3>Recommendation</h3>
+<ul>
+  <li><b>Rigetti Cepheus</b> is the cheapest: 10,000 shots for USD 4.55.</li>
+  <li><b>IQM Garnet</b> costs about USD 15 and is the only device with a published gate quality (median two-qubit fidelity 99.51%, about 0.5% error), which is close to the better of the two noise presets above.</li>
+  <li><b>Plan:</b> run 1 iteration and 2 iterations, 10,000 shots each, on both. That is four tasks for roughly USD 40 and gives a real version of the crossover chart in section 6.</li>
+  <li>Use the 8-qubit variant (<code>--no-ancilla</code>): same answer, about 12% fewer two-qubit gates.</li>
+  <li>Trapped-ion machines would suit this circuit best because every qubit can reach every other, but at USD 240 to 800 they are not a first experiment.</li>
+</ul>
+<pre><code>./qenv/bin/python run_cloud.py devices                      # status, queue length, cost
+./qenv/bin/python run_cloud.py submit rigetti --iters 1 --shots 10000 --no-ancilla
+./qenv/bin/python run_cloud.py status                       # queue position
+./qenv/bin/python run_cloud.py fetch                        # download finished results</code></pre>
+<p><b>How queueing works.</b> Submitting returns immediately with a task ID. The task waits in a first-come queue and runs when the device is online and reaches it. If the device is online and idle, results arrive within minutes. If it is outside its opening hours or under maintenance, the task waits until it reopens, which can be hours or until the next day. AWS publishes no typical waiting times. The script does not need to stay running: the result is stored in S3 and can be fetched later.</p>
+<p><b>What to expect.</b> The same 16-bar histogram, but flatter than any simulation here.</p>
+<ul>
+  <li>The device adds its own rewriting step. Superconducting chips connect only neighbouring qubits, so extra swap operations are inserted and the two-qubit gate count rises above the 92 to 104 counted here.</li>
+  <li>A reasonable expectation for 1 iteration is a bar at 8 somewhere between 8% and 25%, against 6.25% for the others.</li>
+  <li>It is quite possible that 2 iterations come out worse than 1, and a result indistinguishable from noise would not be surprising on the cheaper device. That is a valid result: it measures how far today's hardware is from running even a 4-bit hash inversion cleanly.</li>
+  <li>With 10,000 shots the statistical error is under ±1 point, so even a bar at 8% is a detectable signal.</li>
+</ul>
+<p><b>Result of the real run:</b> to be added.</p>
+<div class="table-wrap"><table>
+<tr><th>Run</th><th>Device</th><th class="num">Iterations</th><th class="num">Shots</th><th class="num">P(correct), simulated</th><th class="num">P(correct), real</th><th>Queue time</th><th class="num">Cost</th></tr>
+<tr><td>1</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>2</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table></div>
+
+<!-- ======================================================================= -->
+<h2 id="scaling">10. Scaling up: what about an 8-bit hash? <span class="new">NEW</span></h2>
+<p>The same hash formula works for any width n: <code>grover_n.py</code> already builds it. The questions are how many gates it needs, and whether a real machine can survive that many.</p>
+
+<h3>Counting the gates</h3>
+<p>Count only two-qubit gates (CNOTs): they fail roughly ten times more often than one-qubit gates, so they set the error budget. One Grover iteration has three parts.</p>
+<ul>
+  <li><b>The hash, computed twice</b> (compute, then uncompute). Each output bit needs 2 CNOTs for the two XORs and one Toffoli for the AND. A Toffoli is 6 CNOTs, so each bit costs 8 and the whole hash 8n. Twice per iteration: <b>16n</b>.</li>
+  <li><b>The mark</b>: one gate controlled by all n output bits.</li>
+  <li><b>The diffusion</b>: one gate controlled by n − 1 input bits.</li>
+</ul>
+<p>Multi-controlled gates are expensive on their own: an 8-controlled X takes 252 CNOTs when built in isolation. Inside the circuit the compiler can borrow idle qubits as temporary helpers, which brings the mark and the diffusion down to roughly <b>10n to 14n</b> together: 40 gates for 4 bits, 108 for 8.</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>Formula</th><th class="num">4-bit</th><th class="num">8-bit</th></tr>
+<tr><td>Gates per iteration</td><td>16n + (10 to 14)n ≈ 30n</td><td class="num">64 + 40 = 104</td><td class="num">128 + 108 = 236</td></tr>
+<tr><td>Iterations</td><td>≈ π/4 · √(2ⁿ)</td><td class="num">3</td><td class="num">12</td></tr>
+<tr><td>Total two-qubit gates</td><td>≈ 30n · 0.79 · √(2ⁿ) ≈ 23 · n · 2^(n/2)</td><td class="num">312</td><td class="num">2,832</td></tr>
+</table></div>
+<p>On a chip where each qubit can only talk to its neighbours (Rigetti, IQM), the compiler also has to move data around with SWAPs, 3 CNOTs each. That more than doubles the count: about 6,860 for 8 bits.</p>
+<div class="table-wrap"><table>
+<tr><th>Hash width</th><th class="num">Qubits</th><th class="num">Inputs</th><th class="num">Iterations</th><th class="num">Gates per iteration</th><th class="num">Total, all-to-all</th><th class="num">Total, neighbour-only chip</th></tr>
+<tr><td>2-bit</td><td class="num">5</td><td class="num">4</td><td class="num">1</td><td class="num">34</td><td class="num">34</td><td class="num">52</td></tr>
+<tr><td>3-bit</td><td class="num">7</td><td class="num">8</td><td class="num">2</td><td class="num">66</td><td class="num">132</td><td class="num">221</td></tr>
+<tr class="hl"><td>4-bit (this project)</td><td class="num">9</td><td class="num">16</td><td class="num">3</td><td class="num">104</td><td class="num">312</td><td class="num">581</td></tr>
+<tr><td>5-bit</td><td class="num">11</td><td class="num">32</td><td class="num">4</td><td class="num">140</td><td class="num">560</td><td class="num">1,108</td></tr>
+<tr><td>6-bit</td><td class="num">13</td><td class="num">64</td><td class="num">6</td><td class="num">172</td><td class="num">1,032</td><td class="num">2,202</td></tr>
+<tr><td>7-bit</td><td class="num">15</td><td class="num">128</td><td class="num">8</td><td class="num">204</td><td class="num">1,632</td><td class="num">3,705</td></tr>
+<tr class="hl"><td>8-bit</td><td class="num">17</td><td class="num">256</td><td class="num">12</td><td class="num">236</td><td class="num">2,832</td><td class="num">6,860</td></tr>
+</table></div>
+<p class="note">Counted by compiling each circuit with Qiskit (<code>scaling.py</code>). “Neighbour-only” is a generic square grid; a vendor's own compiler and chip layout will give somewhat different numbers. The 8-bit circuit was checked on an ideal simulator: 12 iterations find the answer 99.99% of the time.</p>
+
+<h3>The error budget</h3>
+<p>If each two-qubit gate fails with probability p, the chance that a whole run of G gates goes through without a single error is about (1 − p)^G ≈ e^(−p·G). A run that suffers an error gives a roughly random answer. So the useful rule of thumb is:</p>
+<div class="formula">gates × error rate  ≲ 1 to 2      →  a usable signal
+at 0.4% error: about 250 to 500 gates      at 1% error: about 100 to 200 gates</div>
+<p>This shortcut was checked against the exact 4-bit noisy simulation and agrees within 0.4 to 5 points, always on the pessimistic side.</p>
+<figure><img src="figures/08_scaling.png" alt="Gate count against hash width with error-budget lines">
+<figcaption>Gate count against hash width. The 4-bit search already crosses the trapped-ion budget, and the 8-bit search is about ten times beyond it.</figcaption></figure>
+
+<h3>Can it run on a real device at all?</h3>
+<p><b>It can be submitted, but it would return noise.</b> The devices accept circuits this long: Rigetti allows up to 20,000 compiled gates per circuit, and IonQ 2,000 gates. But at 0.4% error, 2,832 gates leave about one run in 80,000 error-free, so the histogram would be flat. Qubits also lose their state over time, which deep circuits make worse. Running the full textbook search cleanly needs error-corrected quantum computers, which Braket does not offer.</p>
+<p>There are, however, two levers that make an 8-bit experiment worthwhile.</p>
+<ol>
+  <li><b>Stop early.</b> One iteration raises the answer from 0.39% to 3.5% in the ideal case and costs only 236 gates. On trapped-ion hardware that survives as about <b>1.5%, four times random guessing</b>, which shows up clearly with about 750 shots.</li>
+  <li><b>Split the search.</b> Fix some input bits classically and search only the rest. For example, guess the top 6 bits (64 separate circuits) and let Grover handle the last 2. Fixed bits are ordinary 0s and 1s, so many Toffolis collapse into a CNOT or disappear altogether. That leaves about 100 gates per circuit, which even the cheaper superconducting chips survive.</li>
+</ol>
+<figure><img src="figures/09_8bit_strategies.png" alt="Shots needed for a clear signal for six 8-bit strategies">
+<figcaption>Six ways to attempt the 8-bit hash, ranked by how many shots each circuit needs before the answer stands out from random guessing. Hollow circles never get there.</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>Strategy (8-bit)</th><th class="num">Circuits</th><th class="num">Gates each<br>all-to-all / grid</th><th class="num">Random<br>guess</th><th class="num">P(answer)<br>trapped-ion</th><th class="num">P(answer)<br>supercond.</th></tr>
+<tr><td class="strat">Textbook, 12 iterations</td><td class="num">1</td><td class="num">2,832 / 6,860</td><td class="num">0.39%</td><td class="num">0.39%</td><td class="num">0.39%</td></tr>
+<tr class="hl"><td class="strat">Stop after 1 iteration</td><td class="num">1</td><td class="num">236 / 485</td><td class="num">0.39%</td><td class="num">1.53%</td><td class="num">0.41%</td></tr>
+<tr><td class="strat">Stop after 2 iterations</td><td class="num">1</td><td class="num">472 / 989</td><td class="num">0.39%</td><td class="num">1.66%</td><td class="num">0.39%</td></tr>
+<tr><td class="strat">Fix 4 bits, search 4</td><td class="num">16</td><td class="num">436 / 887</td><td class="num">6.25%</td><td class="num">21.1%</td><td class="num">6.3%</td></tr>
+<tr><td class="strat">Fix 5 bits, search 3</td><td class="num">32</td><td class="num">238 / 448</td><td class="num">12.5%</td><td class="num">42.9%</td><td class="num">13.2%</td></tr>
+<tr class="hl"><td class="strat">Fix 6 bits, search 2</td><td class="num">64</td><td class="num">100 / 178</td><td class="num">25%</td><td class="num">74.2%</td><td class="num">35.9%</td></tr>
+</table></div>
+<p class="note">P(answer) = estimated probability of measuring the answer. Estimates from the error formula above, using the same two noise presets as section 6, with grid gate counts for the superconducting column. The split strategies count the circuit that contains the answer; the others show a flat histogram.</p>
+<div class="callout yellow"><span class="icon">⚖️</span><div>
+<p><b>The catch with splitting.</b> It trades away the quantum speed-up for noise tolerance. A classical search needs 128 hash evaluations on average. The full Grover search needs 12 oracle calls, while the 64-circuit split needs 64, which is barely better than classical. Splitting is a good way to <i>see</i> Grover work on 8-bit data with cheap hardware, not a faster way to break the hash.</p>
+</div></div>
+
+<h3>A sensible 8-bit plan</h3>
+<ol>
+  <li><b>Ideal check, laptop, free.</b> 17 qubits is easy for the state-vector simulator.</li>
+  <li><b>Noisy check, DM1 on AWS.</b> 17 qubits is DM1's limit, or 16 without the helper qubit. This is the first point where AWS's simulator does something the laptop cannot. Start with 1 iteration and watch the cost with the tracker: the run time of a 17-qubit density matrix was not measured here.</li>
+  <li><b>Real hardware, trapped ions, 1 iteration, about 1,000 shots.</b> IonQ Forte costs about USD 80 per task. Check AQT's qubit count first: it needs 16 or 17 qubits. Expect a bar of about 1.5% at the answer against 0.39% everywhere else.</li>
+  <li><b>Cheap alternative: superconducting, split into 64 circuits.</b> To show the mechanism, run the circuit that contains the answer plus a few others as controls. Four tasks of 500 shots on Rigetti Cepheus cost about USD 2. A full blind run of all 64 is about USD 33.</li>
+</ol>
+<h3>Running it</h3>
+<p><code>run_cloud.py</code> takes <code>--bits</code> (2 to 8) and, for a split search, <code>--fix F</code>: the top F input bits are fixed classically, one circuit per value. <code>--slices</code> chooses which circuits: <code>all</code>, <code>demo</code> (the one holding the answer plus three controls), or a list of hex values. Commands that cost money refuse a split without <code>--slices</code>, so 64 tasks can never be sent by accident.</p>
+<pre><code>./qenv/bin/python run_cloud.py local --bits 8 --iters 1                  # ideal run; noise as an estimate (17 qubits)
+./qenv/bin/python run_cloud.py local --bits 8 --fix 6                    # blind split: all 64 slices
+./qenv/bin/python run_cloud.py local --bits 8 --fix 6 --slices demo      # 4 slices, noise simulated (a few minutes)
+./qenv/bin/python run_cloud.py dm1   --bits 8 --iters 1 --no-ancilla     # 16-qubit noisy run on AWS
+./qenv/bin/python run_cloud.py submit ionq    --bits 8 --iters 1 --shots 1000
+./qenv/bin/python run_cloud.py submit rigetti --bits 8 --fix 6 --slices demo --shots 500
+./qenv/bin/python run_cloud.py plot --match n8</code></pre>
+<p>The split demo has been simulated with noise on the laptop. In the circuit that holds the answer (slice 34, inputs D0 to D3), D0 came up <b>73.6%</b> of the time at trapped-ion noise and <b>50.6%</b> at superconducting noise, against 25% for random guessing. The three control circuits stayed flat. Both results beat the formula's estimates (74% and 36%), as expected from a formula that leans pessimistic.</p>
+<p>Before submitting, the runner checks the device has enough qubits and refuses shot counts above the device limit (AQT: 2,000). It warns when a circuit approaches IonQ's 2,000-gate limit, shows the total cost of all tasks and asks for a typed confirmation. Every task is tagged and journalled before it is sent. If a submission ends without a clear answer (a timeout, a dropped connection, a crash), <code>status</code> finds the task by its tag, and new submissions are blocked until it is accounted for. <code>resolve</code> clears it, but only after you confirm that the Braket console doesn't show it. The AWS paths were tested offline against a mock of the Braket service, not yet against AWS itself.</p>
+
+<!-- ======================================================================= -->
+<h2 id="ideas">11. Ideas for going further</h2>
+<h3>Make the hardware run more likely to succeed</h3>
+<ul>
+  <li><b>Drop the helper qubit</b> (already implemented as the 8-qubit variant).</li>
+  <li><b>Preview with the device emulator</b> before paying: it applies the chosen machine's real calibration data and layout.</li>
+  <li><b>Shrink the problem.</b> A 3-bit version has 8 inputs, needs 2 iterations and roughly half the gates. A 2-bit version needs a single iteration and would give a nearly clean peak on any device.</li>
+</ul>
+<h3>Other hashes worth trying</h3>
+<ul>
+  <li><b>Two rounds of the same function.</b> One round is a weak hash; applying it twice improves mixing and doubles the oracle, which shows directly how cost grows with hash strength.</li>
+  <li><b>An S-box design.</b> Replace the formula with a 4-bit lookup table from a real lightweight cipher such as PRESENT. Closer to how real primitives are built, with a larger circuit.</li>
+  <li><b>Add-rotate-XOR</b>, the style of SHA-2 and ChaCha. Needs a quantum adder, so the circuit is much deeper. Good for simulation, out of reach for today's hardware.</li>
+  <li><b>Collision search instead of inversion.</b> This hash has collisions (five inputs map to A), so one could search for two inputs with the same output, a different quantum algorithm with a smaller speed-up.</li>
+</ul>
+<p><b>A sense of scale.</b> Using the formula above, a 16-bit version of this hash would need about 94,000 two-qubit gates and a 32-bit version about 48 million. For SHA-256, Grover would need on the order of 2¹²⁸ iterations, each containing a full SHA-256 circuit. The experiment shows the mechanism, not a threat to real hashes.</p>
+
+<!-- ======================================================================= -->
+<h2 id="files">12. Files</h2>
+<p>Project folder: <code>~/PycharmProjects/quantum-hash-grover</code></p>
+<div class="table-wrap"><table>
+<tr><th>File</th><th>Purpose</th></tr>
+<tr><td><code>grover_hash4.py</code>, <code>grover_n.py</code>, <code>run_aws.py</code></td><td>Original demo, the n-bit generalisation and the first cloud runner (unchanged)</td></tr>
+<tr><td><code>grover_core.py</code></td><td>Hash, circuit (9- and 8-qubit), rewrite into 1- and 2-qubit gates, noise model, exact and sampled runs</td></tr>
+<tr><td><code>make_figures.py</code></td><td>Produces figures 1 to 7 into <code>figures/</code>; with <code>GROVER_THEME=dark</code>, into <code>figures_dark/</code></td></tr>
+<tr><td><code>scaling.py</code></td><td>Gate counts for 2- to 8-bit hashes, noise estimates, 8-bit strategies, figures 8 and 9</td></tr>
+<tr><td><code>run_cloud.py</code></td><td><code>local</code>, <code>sv1</code>, <code>dm1</code>, <code>devices</code>, <code>submit</code>, <code>status</code>, <code>fetch</code>, <code>plot</code>, for 2- to 8-bit hashes and split searches; saves each run to <code>results/</code></td></tr>
+<tr><td><code>tests/test_cloud_offline.py</code></td><td>Offline test of every AWS path in <code>run_cloud.py</code> against fake Braket devices that run the submitted circuits locally: no AWS account, nothing billed</td></tr>
+<tr><td><code>make_html.py</code></td><td>Builds this page from <code>writeup.src.html</code> and the figures into a single file: <code>writeup.html</code> (dark) or, with <code>--light</code>, <code>writeup_light.html</code></td></tr>
+</table></div>
+<p>Sources: <a href="https://aws.amazon.com/braket/pricing/">Braket pricing</a>, <a href="https://docs.aws.amazon.com/braket/latest/developerguide/braket-devices.html">supported devices</a>, <a href="https://docs.aws.amazon.com/braket/latest/developerguide/braket-local-emulator.html">local emulator</a>, <a href="https://docs.aws.amazon.com/braket/latest/developerguide/braket-quotas.html">quotas</a>, <a href="https://github.com/amazon-braket/amazon-braket-default-simulator-python">open-source simulator</a>.</p>
+
+<footer>Generated 7 Dec 2026 from the project's own scripts. Prices and device availability change: check the AWS pricing page before spending.</footer>
+</main>
+
+<div id="lightbox" role="dialog" aria-label="Enlarged figure"><img alt=""></div>
+<script>
+  const box = document.getElementById("lightbox"), big = box.querySelector("img");
+  document.querySelectorAll("figure img").forEach(img => img.addEventListener("click", () => {
+    big.src = img.src; big.alt = img.alt; box.classList.add("open");
+  }));
+  box.addEventListener("click", () => box.classList.remove("open"));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") box.classList.remove("open"); });
+</script>
+</body>
+</html>
